@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@android:color/black"
+    tools:context=".MainActivity">
+
+    <ImageView
+        android:id="@+id/imageView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:scaleType="fitCenter"
+        android:adjustViewBounds="true"
+        tools:srcCompat="@tools:sample/backgrounds/scenic"
+        android:contentDescription="图片展示" />
+
+    <TextView
+        android:id="@+id/noImagesTextView"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_centerInParent="true"
+        android:text="暂无图片，上滑设置"
+        android:textColor="@android:color/white"
+        android:textSize="24sp"
+        android:visibility="gone"
+        android:contentDescription="无图片提示" />
+
+<TextView
+    android:id="@+id/timeTextView"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:layout_alignParentEnd="true"
+    android:layout_alignParentTop="true"
+    android:layout_marginTop="@dimen/time_margin_normal"
+    android:layout_marginEnd="@dimen/time_margin_large"
+    android:textSize="@dimen/time_text_size"
+    android:textColor="@android:color/white"
+    android:shadowColor="@android:color/black"
+    android:shadowDx="@dimen/time_shadow_dx"
+    android:shadowDy="@dimen/time_shadow_dy"
+    android:shadowRadius="@dimen/time_shadow_radius"
+    android:visibility="gone"
+    android:contentDescription="当前时间" />
+
+</RelativeLayout>

@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">每日精选图片</string>
+    <string name="settings">设置</string>
+    <string name="ftp_server_address">远程服务器地址：</string>
+    <string name="auto_switch_duration">图片自动切换时长</string>
+    <string name="auto_start">开机自动启动</string>
+    <string name="sync_now">立即同步</string>
+    <string name="save">保存</string>
+    <string name="cancel">取消</string>
+    <string name="seconds">秒</string>
+    <string name="syncing">同步中...</string>
+    <string name="sync_success">同步成功</string>
+    <string name="sync_failed">同步失败</string>
+    <string name="ftp_address_hint">输入完整地址+路径</string>
+    <string name="duration_hint">请输入自动切换时长（秒）</string>
+    <string name="daily_refresh_time">定时同步时间</string>
+    <string name="refresh_time_hint">请选择每天同步时间</string>
+    <string name="image_display_orientation">图片显示方向</string>
+    <string name="orientation_follow_device">跟随设备</string>
+    <string name="orientation_force_landscape">强制横屏</string>
+    <string name="orientation_force_portrait">强制竖屏</string>
+    <string name="orientation_default">默认</string>
+    <string name="orientation_rotate_90">旋转90°</string>
+    <string name="orientation_rotate_180">旋转180°</string>
+    <string name="orientation_rotate_270">旋转270°</string>
+    <string name="image_source_method">获取图片方式</string>
+    <string name="download_from_server">主动从服务器下载</string>
+    <string name="receive_passively">被动接收图片</string>
+    <string name="local_ftp_server_address">本机FTP服务器地址：</string>
+    <string name="find_server">查找服务器</string>
+    <string name="settings_saved">设置已保存</string>
+    <string name="sync_started">开始同步</string>
+    <string name="searching_ftp_servers">正在搜索本地FTP服务器...</string>
+    <string name="ftp_server_found">找到FTP服务器: %s</string>
+    <string name="ftp_server_not_found">未找到本地FTP服务器</string>
+    <string name="search_failed">搜索失败: %s</string>
+    <string name="cannot_get_local_ip">无法获取本地网络地址</string>
+    <string name="show_time_on_image">图片右上角显示当前时间</string>
+</resources>

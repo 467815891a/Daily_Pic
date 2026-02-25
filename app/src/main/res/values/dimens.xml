@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 主界面时间显示相关 -->
+    <dimen name="time_margin_normal">0dp</dimen>
+    <dimen name="time_margin_large">42dp</dimen>
+    <dimen name="time_text_size">56sp</dimen>
+    <item name="time_shadow_radius" format="float" type="dimen">4</item>
+    <item name="time_shadow_dx" format="float" type="dimen">2</item>
+    <item name="time_shadow_dy" format="float" type="dimen">2</item>
+</resources>
