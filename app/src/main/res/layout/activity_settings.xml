@@ -37,7 +37,8 @@
                     android:id="@+id/downloadFromServerSwitch"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:checked="true" />
+                    android:checked="true"
+                    android:nextFocusDown="@+id/findServerButton" />
                 </LinearLayout>
 
             <!-- FTP服务器地址设置 -->
@@ -66,7 +67,9 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginLeft="16dp"
-                        android:text="↓自动侦测服务器" />
+                        android:text="↓自动侦测服务器"
+                        android:nextFocusUp="@+id/downloadFromServerSwitch"
+                        android:nextFocusDown="@+id/ftpAddressEditText" />
                 </LinearLayout>
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -97,7 +100,11 @@
                             android:textSize="16sp"
                             android:inputType="textUri"
                             android:maxLines="1"
-                            android:layout_weight="1" />
+                            android:layout_weight="1"
+                            android:focusable="true"
+                            android:focusableInTouchMode="true"
+                            android:nextFocusUp="@+id/findServerButton"
+                            android:nextFocusDown="@+id/syncNowButton" />
                     </LinearLayout>
                     <!-- 立即同步按钮 -->
                     <Button
@@ -105,7 +112,9 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="@string/sync_now"
-                        android:layout_marginLeft="16dp" />
+                        android:layout_marginLeft="16dp"
+                        android:nextFocusUp="@+id/ftpAddressEditText"
+                        android:nextFocusDown="@+id/refreshTimeTextView" />
                 </LinearLayout>
                 
                 <!-- 每天刷新时间设置 -->
@@ -133,7 +142,9 @@
                         android:padding="12dp"
                         android:clickable="true"
                         android:focusable="true"
-                        android:layout_marginBottom="8dp" />
+                        android:layout_marginBottom="8dp"
+                        android:nextFocusUp="@+id/syncNowButton"
+                        android:nextFocusDown="@+id/receivePassivelySwitch" />
                 </LinearLayout>
             </LinearLayout>
 
@@ -155,7 +166,9 @@
                 <com.google.android.material.switchmaterial.SwitchMaterial
                     android:id="@+id/receivePassivelySwitch"
                     android:layout_width="wrap_content"
-                    android:layout_height="wrap_content" />
+                    android:layout_height="wrap_content"
+                    android:nextFocusUp="@+id/refreshTimeTextView"
+                    android:nextFocusDown="@+id/durationEditText" />
             </LinearLayout>
 
             <!-- 本地FTP服务器地址显示 -->
@@ -210,7 +223,11 @@
                         android:layout_weight="1"
                         android:hint="@string/duration_hint"
                         android:inputType="number"
-                        android:maxLines="1" />
+                        android:maxLines="1"
+                        android:focusable="true"
+                        android:focusableInTouchMode="true"
+                        android:nextFocusUp="@+id/receivePassivelySwitch"
+                        android:nextFocusDown="@+id/autoStartSwitch" />
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
@@ -238,7 +255,9 @@
                 <com.google.android.material.switchmaterial.SwitchMaterial
                     android:id="@+id/autoStartSwitch"
                     android:layout_width="wrap_content"
-                    android:layout_height="wrap_content" />
+                    android:layout_height="wrap_content"
+                    android:nextFocusUp="@+id/durationEditText"
+                    android:nextFocusDown="@+id/orientationSpinner" />
             </LinearLayout>
 
             <!-- 图片显示方向设置 -->
@@ -257,7 +276,13 @@
                     android:id="@+id/orientationSpinner"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginBottom="8dp" />
+                    android:layout_marginBottom="8dp"
+                    android:focusable="true"
+                    android:focusableInTouchMode="true"
+                    android:clickable="true"
+                    android:contentDescription="@string/image_display_orientation"
+                    android:nextFocusDown="@+id/shuffleImagesSwitch"
+                    android:nextFocusUp="@+id/durationEditText" />
             </LinearLayout>
 
             <!-- 图片乱序展示开关 -->
@@ -278,7 +303,9 @@
                 <com.google.android.material.switchmaterial.SwitchMaterial
                     android:id="@+id/shuffleImagesSwitch"
                     android:layout_width="wrap_content"
-                    android:layout_height="wrap_content" />
+                    android:layout_height="wrap_content"
+                    android:nextFocusUp="@+id/orientationSpinner"
+                    android:nextFocusDown="@+id/showTimeOnImageSwitch" />
             </LinearLayout>
 
             <!-- 图片右上角显示时间开关 -->
@@ -299,7 +326,9 @@
                 <com.google.android.material.switchmaterial.SwitchMaterial
                     android:id="@+id/showTimeOnImageSwitch"
                     android:layout_width="wrap_content"
-                    android:layout_height="wrap_content" />
+                    android:layout_height="wrap_content"
+                    android:nextFocusUp="@+id/shuffleImagesSwitch"
+                    android:nextFocusDown="@+id/autoBrightnessSwitch" />
             </LinearLayout>
 
             <!-- 亮度调节设置 -->
@@ -324,7 +353,9 @@
                     <com.google.android.material.switchmaterial.SwitchMaterial
                         android:id="@+id/autoBrightnessSwitch"
                         android:layout_width="wrap_content"
-                        android:layout_height="wrap_content" />
+                        android:layout_height="wrap_content"
+                        android:nextFocusUp="@+id/showTimeOnImageSwitch"
+                        android:nextFocusDown="@+id/scheduledScreenOffSwitch" />
                 </LinearLayout>
                 
                 <TextView
@@ -398,7 +429,9 @@
                     <com.google.android.material.switchmaterial.SwitchMaterial
                         android:id="@+id/scheduledScreenOffSwitch"
                         android:layout_width="wrap_content"
-                        android:layout_height="wrap_content" />
+                        android:layout_height="wrap_content"
+                        android:nextFocusUp="@+id/autoBrightnessSwitch"
+                        android:nextFocusDown="@+id/saveButton" />
                 </LinearLayout>
                 <LinearLayout
                     android:id="@+id/screenOffTimeLayout"
@@ -461,14 +494,20 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="@string/save" />
+                    android:text="@string/save"
+                    android:nextFocusUp="@+id/scheduledScreenOffSwitch"
+                    android:nextFocusRight="@+id/cancelButton"
+                    android:nextFocusLeft="@+id/cancelButton" />
                 <Button
                     android:id="@+id/cancelButton"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:layout_marginLeft="16dp"
-                    android:text="@string/cancel" />
+                    android:text="@string/cancel"
+                    android:nextFocusUp="@+id/scheduledScreenOffSwitch"
+                    android:nextFocusRight="@+id/saveButton"
+                    android:nextFocusLeft="@+id/saveButton" />
             </LinearLayout>
 
         </LinearLayout>

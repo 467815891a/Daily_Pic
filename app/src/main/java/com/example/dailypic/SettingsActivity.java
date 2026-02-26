@@ -157,6 +157,9 @@ public class SettingsActivity extends AppCompatActivity {
         // 设置图片显示方向下拉选项
         setupOrientationSpinner();
         
+        // 添加Spinner键盘导航支持
+        addSpinnerKeyboardSupport();
+        
         // 设置获取图片方式选择监听器
         setupImageSourceListener();
         
@@ -442,9 +445,45 @@ public class SettingsActivity extends AppCompatActivity {
         if (downloadFromServerSwitch.isChecked()) {
             ftpServerLayout.setVisibility(View.VISIBLE);
             dailyRefreshTimeLayout.setVisibility(View.VISIBLE);
+            
+            // 显示时允许获取焦点
+            findServerButton.setFocusable(true);
+            findServerButton.setFocusableInTouchMode(true);
+            ftpAddressEditText.setFocusable(true);
+            ftpAddressEditText.setFocusableInTouchMode(true);
+            syncNowButton.setFocusable(true);
+            syncNowButton.setFocusableInTouchMode(true);
+            refreshTimeTextView.setFocusable(true);
+            refreshTimeTextView.setFocusableInTouchMode(true);
+            
+            // 恢复完整的焦点链
+            downloadFromServerSwitch.setNextFocusDownId(R.id.findServerButton);
+            findServerButton.setNextFocusUpId(R.id.downloadFromServerSwitch);
+            findServerButton.setNextFocusDownId(R.id.ftpAddressEditText);
+            ftpAddressEditText.setNextFocusUpId(R.id.findServerButton);
+            ftpAddressEditText.setNextFocusDownId(R.id.syncNowButton);
+            syncNowButton.setNextFocusUpId(R.id.ftpAddressEditText);
+            syncNowButton.setNextFocusDownId(R.id.refreshTimeTextView);
+            refreshTimeTextView.setNextFocusUpId(R.id.syncNowButton);
+            refreshTimeTextView.setNextFocusDownId(R.id.receivePassivelySwitch);
+            receivePassivelySwitch.setNextFocusUpId(R.id.refreshTimeTextView);
         } else {
             ftpServerLayout.setVisibility(View.GONE);
             dailyRefreshTimeLayout.setVisibility(View.GONE);
+            
+            // 隐藏时禁止获取焦点
+            findServerButton.setFocusable(false);
+            findServerButton.setFocusableInTouchMode(false);
+            ftpAddressEditText.setFocusable(false);
+            ftpAddressEditText.setFocusableInTouchMode(false);
+            syncNowButton.setFocusable(false);
+            syncNowButton.setFocusableInTouchMode(false);
+            refreshTimeTextView.setFocusable(false);
+            refreshTimeTextView.setFocusableInTouchMode(false);
+            
+            // 跳过隐藏的控件，直接连接上下相邻的控件
+            downloadFromServerSwitch.setNextFocusDownId(R.id.receivePassivelySwitch);
+            receivePassivelySwitch.setNextFocusUpId(R.id.downloadFromServerSwitch);
         }
         
         // 根据被动接收图片开关状态控制本地FTP服务器布局可见性
@@ -672,6 +711,52 @@ public class SettingsActivity extends AppCompatActivity {
         } catch (Exception e) {
             Log.e("SettingsActivity", "Error showing device info", e);
         }
+    }
+    
+    /**
+     * 为Spinner添加键盘导航支持
+     * 解决方向键无法选中下拉选项的问题
+     */
+    private void addSpinnerKeyboardSupport() {
+        // 设置焦点变化监听器
+        orientationSpinner.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            @Override
+            public void onFocusChange(View v, boolean hasFocus) {
+                if (hasFocus) {
+                    // 获得焦点时，添加键盘监听
+                    v.setOnKeyListener(new View.OnKeyListener() {
+                        @Override
+                        public boolean onKey(View view, int keyCode, android.view.KeyEvent event) {
+                            // 只处理按键按下事件
+                            if (event.getAction() == android.view.KeyEvent.ACTION_DOWN) {
+                                switch (keyCode) {
+                                    case android.view.KeyEvent.KEYCODE_DPAD_CENTER:
+                                    case android.view.KeyEvent.KEYCODE_ENTER:
+                                    case android.view.KeyEvent.KEYCODE_SPACE:
+                                        // 触发Spinner下拉
+                                        orientationSpinner.performClick();
+                                        return true;
+                                }
+                            }
+                            return false;
+                        }
+                    });
+                }
+            }
+        });
+        
+        // 设置触摸监听器，改善触控体验
+        orientationSpinner.setOnTouchListener(new View.OnTouchListener() {
+            @Override
+            public boolean onTouch(View v, android.view.MotionEvent event) {
+                if (event.getAction() == android.view.MotionEvent.ACTION_UP) {
+                    // 触摸抬起时触发下拉
+                    v.performClick();
+                    return true;
+                }
+                return false;
+            }
+        });
     }
     
     @Override
