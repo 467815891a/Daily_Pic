@@ -47,6 +47,7 @@ public class SettingsActivity extends AppCompatActivity {
     private TextView screenOffEndTimeTextView;
     private SwitchMaterial showTimeOnImageSwitch;
     private SwitchMaterial shuffleImagesSwitch;
+    private SwitchMaterial rotateDpadSwitch;
     private SwitchMaterial autoBrightnessSwitch;
     private LinearLayout brightnessAdjustmentLayout;
     private SeekBar brightnessAdjustmentSeekBar;
@@ -85,6 +86,7 @@ public class SettingsActivity extends AppCompatActivity {
         screenOffEndTimeTextView = findViewById(R.id.screenOffEndTimeTextView);
         showTimeOnImageSwitch = findViewById(R.id.showTimeOnImageSwitch);
         shuffleImagesSwitch = findViewById(R.id.shuffleImagesSwitch);
+        rotateDpadSwitch = findViewById(R.id.rotateDpadSwitch);
         autoBrightnessSwitch = findViewById(R.id.autoBrightnessSwitch);
         brightnessAdjustmentLayout = findViewById(R.id.brightnessAdjustmentLayout);
         brightnessAdjustmentSeekBar = findViewById(R.id.brightnessAdjustmentSeekBar);
@@ -284,6 +286,10 @@ public class SettingsActivity extends AppCompatActivity {
         boolean shuffleImages = sharedPreferences.getBoolean("shuffleImages", false);
         shuffleImagesSwitch.setChecked(shuffleImages);
         
+        // 加载方向键功能随显示方向旋转设置
+        boolean rotateDpad = sharedPreferences.getBoolean("rotateDpad", false);
+        rotateDpadSwitch.setChecked(rotateDpad);
+        
         // 加载亮度调节设置
         boolean brightnessControlEnabled = sharedPreferences.getBoolean("autoBrightness", false);
         autoBrightnessSwitch.setChecked(brightnessControlEnabled);
@@ -346,6 +352,9 @@ public class SettingsActivity extends AppCompatActivity {
         
         // 保存图片乱序展示设置
         editor.putBoolean("shuffleImages", shuffleImagesSwitch.isChecked());
+        
+        // 保存方向键功能随显示方向旋转设置
+        editor.putBoolean("rotateDpad", rotateDpadSwitch.isChecked());
         
         // 保存亮度调节设置
         editor.putBoolean("autoBrightness", autoBrightnessSwitch.isChecked());

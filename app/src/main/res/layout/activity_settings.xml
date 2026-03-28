@@ -281,8 +281,30 @@
                     android:focusableInTouchMode="true"
                     android:clickable="true"
                     android:contentDescription="@string/image_display_orientation"
-                    android:nextFocusDown="@+id/shuffleImagesSwitch"
+                    android:nextFocusDown="@+id/rotateDpadSwitch"
                     android:nextFocusUp="@+id/durationEditText" />
+            </LinearLayout>
+
+            <!-- 方向键功能随显示方向旋转开关 -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:layout_marginBottom="8dp">
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="方向键功能随显示方向旋转"
+                    android:textSize="16sp"
+                    android:textColor="?android:attr/textColorPrimary" />
+                <com.google.android.material.switchmaterial.SwitchMaterial
+                    android:id="@+id/rotateDpadSwitch"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:nextFocusUp="@+id/orientationSpinner"
+                    android:nextFocusDown="@+id/shuffleImagesSwitch" />
             </LinearLayout>
 
             <!-- 图片乱序展示开关 -->

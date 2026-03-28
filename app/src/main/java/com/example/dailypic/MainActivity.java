@@ -383,7 +383,31 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
 
     @Override
     public boolean onKeyDown(int keyCode, android.view.KeyEvent event) {
-        switch (keyCode) {
+        // 获取方向键功能随显示方向旋转的设置
+        boolean rotateDpad = sharedPreferences.getBoolean("rotateDpad", false);
+        // 获取图片显示方向设置
+        int orientationIndex = sharedPreferences.getInt("imageOrientation", 0);
+        
+        // 应用方向键旋转
+        int effectiveKeyCode = keyCode;
+        if (rotateDpad) {
+            switch (orientationIndex) {
+                case 1: // 90度
+                    effectiveKeyCode = rotateKeyCode90Degrees(keyCode);
+                    break;
+                case 2: // 180度
+                    effectiveKeyCode = rotateKeyCode180Degrees(keyCode);
+                    break;
+                case 3: // 270度
+                    effectiveKeyCode = rotateKeyCode270Degrees(keyCode);
+                    break;
+                default: // 0度
+                    effectiveKeyCode = keyCode;
+                    break;
+            }
+        }
+        
+        switch (effectiveKeyCode) {
             case android.view.KeyEvent.KEYCODE_DPAD_LEFT:
                 showPreviousImage();
                 return true;
@@ -396,6 +420,60 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
                 return true;
         }
         return super.onKeyDown(keyCode, event);
+    }
+    
+    /**
+     * 将方向键旋转90度
+     */
+    private int rotateKeyCode90Degrees(int keyCode) {
+        switch (keyCode) {
+            case android.view.KeyEvent.KEYCODE_DPAD_UP:
+                return android.view.KeyEvent.KEYCODE_DPAD_RIGHT;
+            case android.view.KeyEvent.KEYCODE_DPAD_RIGHT:
+                return android.view.KeyEvent.KEYCODE_DPAD_DOWN;
+            case android.view.KeyEvent.KEYCODE_DPAD_DOWN:
+                return android.view.KeyEvent.KEYCODE_DPAD_LEFT;
+            case android.view.KeyEvent.KEYCODE_DPAD_LEFT:
+                return android.view.KeyEvent.KEYCODE_DPAD_UP;
+            default:
+                return keyCode;
+        }
+    }
+    
+    /**
+     * 将方向键旋转180度
+     */
+    private int rotateKeyCode180Degrees(int keyCode) {
+        switch (keyCode) {
+            case android.view.KeyEvent.KEYCODE_DPAD_UP:
+                return android.view.KeyEvent.KEYCODE_DPAD_DOWN;
+            case android.view.KeyEvent.KEYCODE_DPAD_RIGHT:
+                return android.view.KeyEvent.KEYCODE_DPAD_LEFT;
+            case android.view.KeyEvent.KEYCODE_DPAD_DOWN:
+                return android.view.KeyEvent.KEYCODE_DPAD_UP;
+            case android.view.KeyEvent.KEYCODE_DPAD_LEFT:
+                return android.view.KeyEvent.KEYCODE_DPAD_RIGHT;
+            default:
+                return keyCode;
+        }
+    }
+    
+    /**
+     * 将方向键旋转270度
+     */
+    private int rotateKeyCode270Degrees(int keyCode) {
+        switch (keyCode) {
+            case android.view.KeyEvent.KEYCODE_DPAD_UP:
+                return android.view.KeyEvent.KEYCODE_DPAD_LEFT;
+            case android.view.KeyEvent.KEYCODE_DPAD_RIGHT:
+                return android.view.KeyEvent.KEYCODE_DPAD_UP;
+            case android.view.KeyEvent.KEYCODE_DPAD_DOWN:
+                return android.view.KeyEvent.KEYCODE_DPAD_RIGHT;
+            case android.view.KeyEvent.KEYCODE_DPAD_LEFT:
+                return android.view.KeyEvent.KEYCODE_DPAD_DOWN;
+            default:
+                return keyCode;
+        }
     }
 
     private void hideSystemUI() {
@@ -512,8 +590,8 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
                         .dontAnimate()
                         .skipMemoryCache(false)
                         .transform(new com.bumptech.glide.load.MultiTransformation<>(
-                                new com.bumptech.glide.load.resource.bitmap.FitCenter(),
-                                new com.bumptech.glide.load.resource.bitmap.Rotate((int) rotation)
+                                new com.bumptech.glide.load.resource.bitmap.Rotate((int) rotation),
+                                new com.bumptech.glide.load.resource.bitmap.FitCenter()
                         ));
             } else {
                 options = new com.bumptech.glide.request.RequestOptions()
@@ -562,8 +640,8 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
         if (rotation != 0) {
             preloadOptions = new com.bumptech.glide.request.RequestOptions()
                     .transform(new com.bumptech.glide.load.MultiTransformation<>(
-                            new com.bumptech.glide.load.resource.bitmap.FitCenter(),
-                            new com.bumptech.glide.load.resource.bitmap.Rotate((int) rotation)
+                            new com.bumptech.glide.load.resource.bitmap.Rotate((int) rotation),
+                            new com.bumptech.glide.load.resource.bitmap.FitCenter()
                     ));
         } else {
             preloadOptions = new com.bumptech.glide.request.RequestOptions()
