@@ -37,4 +37,6 @@
     <string name="search_failed">搜索失败: %s</string>
     <string name="cannot_get_local_ip">无法获取本地网络地址</string>
     <string name="show_time_on_image">图片右上角显示当前时间</string>
+    <string name="no_images">暂无图片，上滑设置</string>
+    <string name="image_file_corrupted">%1$s 文件损坏</string>
 </resources>

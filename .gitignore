@@ -1,0 +1,41 @@
+# ===== Gradle / AGP 编译中间产物 =====
+build/
+.gradle/
+.kotlin/
+.cxx/
+.externalNativeBuild/
+
+# 编译与打包输出
+bin/
+gen/
+out/
+captures/
+*.class
+*.dex
+*.apk
+*.aab
+*.ap_
+
+# ===== IDE 本地配置（不属于源码）=====
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+local.properties
+
+# Gradle 依赖的 jar 不入库；但 Gradle Wrapper 的 jar 属于构建脚本，需要保留
+*.jar
+!gradle/wrapper/gradle-wrapper.jar
+
+# ===== 签名密钥（默认不入库）=====
+*.jks
+*.keystore
+
+# ===== 系统与日志噪声 =====
+.DS_Store
+Thumbs.db
+desktop.ini
+$RECYCLE.BIN/
+*.log
+*.hprof

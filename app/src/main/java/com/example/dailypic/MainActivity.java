@@ -5,6 +5,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
+import android.graphics.drawable.Drawable;
 import android.hardware.Sensor;
 import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
@@ -25,11 +26,16 @@ import android.widget.RelativeLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.view.GestureDetectorCompat;
 import androidx.multidex.MultiDex;
 
 import com.bumptech.glide.Glide;
+import com.bumptech.glide.load.DataSource;
+import com.bumptech.glide.load.engine.GlideException;
+import com.bumptech.glide.request.RequestListener;
+import com.bumptech.glide.request.target.Target;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -125,8 +131,7 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
         autoSwitchRunnable = new Runnable() {
             @Override
             public void run() {
-                // 在切换到下一张图片之前检查图片目录是否有新图片
-                checkImages();
+                // showNextImage 内部会先刷新图片列表，无需重复扫描
                 showNextImage();
                 handler.postDelayed(this, (long) autoSwitchDuration * 1000);
             }
@@ -254,17 +259,8 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
         autoSwitchDuration = sharedPreferences.getInt("autoSwitchDuration", 30);
         // 重新设置屏幕方向
         setScreenOrientation();
-        // 重新加载图片
+        // 重新加载图片（内部已处理有图/无图两种展示，并按最新方向渲染）
         loadLocalImages();
-        // 如果图片列表不为空，重新显示当前图片以应用新的方向设置
-        if (!imagePaths.isEmpty() && currentIndex >= 0 && currentIndex < imagePaths.size()) {
-            showImage(currentIndex);
-        } else if (imagePaths.isEmpty()) {
-            // 如果图片列表为空，显示提示信息
-            imageView.setVisibility(View.GONE);
-            noImagesTextView.setVisibility(View.VISIBLE);
-            noImagesTextView.setText("暂无图片，上滑设置");
-        }
         // 重新开始自动切换
         startAutoSwitch();
         // 重新开始检查图片目录（当没有图片时）
@@ -508,7 +504,23 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
 
 
     private void loadLocalImages() {
-        imagePaths.clear();
+        refreshImagePaths();
+
+        if (!imagePaths.isEmpty()) {
+            // 有图片，显示图片，隐藏提示
+            showImage(currentIndex);
+        } else {
+            // 无图片，显示提示，隐藏图片，并继续轮询目录
+            showNoImagesTip();
+            startCheckImages();
+        }
+    }
+
+    /**
+     * 扫描图片目录，按设置排序或打乱后返回图片路径列表
+     */
+    private List<String> scanImagePaths() {
+        List<String> paths = new ArrayList<>();
         File imageDir = new File(getFilesDir(), "images");
         if (!imageDir.exists()) {
             boolean created = imageDir.mkdirs();
@@ -521,35 +533,78 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
             if (files != null) {
                 for (File file : files) {
                     if (isImageFile(file.getName())) {
-                        imagePaths.add(file.getAbsolutePath());
+                        paths.add(file.getAbsolutePath());
                     }
                 }
             }
         }
-        
+
         // 检查是否启用图片乱序展示
         boolean shuffleImages = sharedPreferences.getBoolean("shuffleImages", false);
-        if (shuffleImages && !imagePaths.isEmpty()) {
+        if (shuffleImages && !paths.isEmpty()) {
             // 启用乱序展示，打乱图片顺序
-            Collections.shuffle(imagePaths);
-            Log.d(TAG, "Images shuffled, total: " + imagePaths.size());
-        } else if (!shuffleImages && !imagePaths.isEmpty()) {
+            Collections.shuffle(paths);
+            Log.d(TAG, "Images shuffled, total: " + paths.size());
+        } else if (!shuffleImages && !paths.isEmpty()) {
             // 按文件名排序展示
-            Collections.sort(imagePaths);
-            Log.d(TAG, "Images sorted by filename, total: " + imagePaths.size());
+            Collections.sort(paths);
+            Log.d(TAG, "Images sorted by filename, total: " + paths.size());
         }
-        
-        if (!imagePaths.isEmpty()) {
-            // 有图片，显示图片，隐藏提示
-            imageView.setVisibility(View.VISIBLE);
-            noImagesTextView.setVisibility(View.GONE);
-            showImage(currentIndex);
-        } else {
-            // 无图片，显示提示，隐藏图片
-            imageView.setVisibility(View.GONE);
-            noImagesTextView.setVisibility(View.VISIBLE);
-            noImagesTextView.setText("暂无图片，上滑设置");
+
+        return paths;
+    }
+
+    /**
+     * 重新扫描目录并刷新图片列表，保证文件列表是最新的。
+     * 仅更新列表与当前索引，不触发图片渲染，由调用方决定后续展示。
+     */
+    private void refreshImagePaths() {
+        String currentPath = (currentIndex >= 0 && currentIndex < imagePaths.size())
+                ? imagePaths.get(currentIndex) : null;
+
+        List<String> paths = scanImagePaths();
+
+        int newIndex = 0;
+        if (currentPath != null) {
+            int index = paths.indexOf(currentPath);
+            if (index >= 0) {
+                // 当前图片仍存在，保持在这一张上，避免刷新后跳图
+                newIndex = index;
+            } else {
+                // 当前图片已被删除，就近回退到最后一张
+                newIndex = Math.min(currentIndex, paths.size() - 1);
+            }
         }
+        currentIndex = Math.max(newIndex, 0);
+
+        imagePaths.clear();
+        imagePaths.addAll(paths);
+    }
+
+    /**
+     * 图片加载成功后恢复正常展示
+     */
+    private void showImageView() {
+        imageView.setVisibility(View.VISIBLE);
+        noImagesTextView.setVisibility(View.GONE);
+    }
+
+    /**
+     * 没有图片时显示提示
+     */
+    private void showNoImagesTip() {
+        imageView.setVisibility(View.GONE);
+        noImagesTextView.setVisibility(View.VISIBLE);
+        noImagesTextView.setText(getString(R.string.no_images));
+    }
+
+    /**
+     * 图片打开失败时提示文件损坏
+     */
+    private void showCorruptedTip(String fileName) {
+        imageView.setVisibility(View.GONE);
+        noImagesTextView.setVisibility(View.VISIBLE);
+        noImagesTextView.setText(getString(R.string.image_file_corrupted, fileName));
     }
 
     private boolean isImageFile(String fileName) {
@@ -602,10 +657,33 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
             
             // 加载图片前先清除之前的加载，避免快速切换时的问题
             Glide.with(getApplicationContext()).clear(imageView);
-            
+
+            // 开始新一轮加载时先清除上一张的损坏提示
+            showImageView();
+
+            final File imageFile = new File(imagePaths.get(index));
+
             Glide.with(getApplicationContext())
-                .load(new File(imagePaths.get(index)))
+                .load(imageFile)
                 .apply(options)
+                .listener(new RequestListener<Drawable>() {
+                    @Override
+                    public boolean onLoadFailed(@Nullable GlideException e, Object model,
+                                                Target<Drawable> target, boolean isFirstResource) {
+                        Log.e(TAG, "Failed to load image: " + imageFile.getName(), e);
+                        showCorruptedTip(imageFile.getName());
+                        // 返回 false，交给 Glide 继续处理错误占位图
+                        return false;
+                    }
+
+                    @Override
+                    public boolean onResourceReady(Drawable resource, Object model,
+                                                   Target<Drawable> target, DataSource dataSource,
+                                                   boolean isFirstResource) {
+                        showImageView();
+                        return false;
+                    }
+                })
                 .into(imageView);
             
             currentIndex = index;
@@ -655,13 +733,28 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
     }
 
     private void showNextImage() {
-        if (imagePaths.isEmpty()) return;
+        // 切换前先刷新列表，确保新增/删除的文件及时生效
+        refreshImagePaths();
+        if (imagePaths.isEmpty()) {
+            showNoImagesTip();
+            startCheckImages();
+            return;
+        }
+        // 有图片时停止逐秒轮询，刷新已由切换流程承担
+        stopCheckImages();
         currentIndex = (currentIndex + 1) % imagePaths.size();
         showImage(currentIndex);
     }
 
     private void showPreviousImage() {
-        if (imagePaths.isEmpty()) return;
+        // 切换前先刷新列表，确保新增/删除的文件及时生效
+        refreshImagePaths();
+        if (imagePaths.isEmpty()) {
+            showNoImagesTip();
+            startCheckImages();
+            return;
+        }
+        stopCheckImages();
         currentIndex = (currentIndex - 1 + imagePaths.size()) % imagePaths.size();
         showImage(currentIndex);
     }
@@ -681,7 +774,8 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
     }
     
     private void startCheckImages() {
-        // 只有当没有图片时才开始检查
+        // 只有当没有图片时才开始检查，避免重复入队
+        handler.removeCallbacks(checkImagesRunnable);
         if (imagePaths.isEmpty()) {
             handler.postDelayed(checkImagesRunnable, 1000);
         }
@@ -694,13 +788,19 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
     private void checkImages() {
         // 保存当前图片数量
         int oldCount = imagePaths.size();
-        
-        // 重新加载本地图片
-        loadLocalImages();
-        
-        // 如果图片数量发生变化，且现在有图片了，停止检查
-        if (oldCount == 0 && !imagePaths.isEmpty()) {
-            stopCheckImages();
+
+        // 重新扫描目录，刷新图片列表
+        refreshImagePaths();
+
+        if (imagePaths.isEmpty()) {
+            // 仍然没有图片，保持提示
+            showNoImagesTip();
+        } else {
+            // 目录里刚出现图片，停止轮询并立即展示
+            if (oldCount == 0) {
+                stopCheckImages();
+            }
+            showImage(currentIndex);
         }
     }
     
