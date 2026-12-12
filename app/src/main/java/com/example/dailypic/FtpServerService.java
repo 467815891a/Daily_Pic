@@ -31,6 +31,7 @@ public class FtpServerService extends Service {
 
     private static final String TAG = "FtpServerService";
     private static final int FTP_PORT = 2121;
+    public static final String ACTION_FILE_RECEIVED = "com.example.dailypic.ACTION_FILE_RECEIVED";
     private ServerSocket serverSocket;
     private ExecutorService executorService;
     private boolean isRunning;
@@ -175,8 +176,18 @@ public class FtpServerService extends Service {
         Log.d(TAG, "=== FTP 服务器停止完成 ===");
     }
 
+    /**
+     * 广播文件传输完成事件，通知主界面启动延迟刷新
+     */
+    private void notifyFileReceived() {
+        Intent intent = new Intent(ACTION_FILE_RECEIVED);
+        intent.setPackage(getPackageName());
+        sendBroadcast(intent);
+        Log.d(TAG, "已发送文件传输完成广播");
+    }
+
     // FTP客户端处理器
-    private static class FtpClientHandler implements Runnable {
+    private class FtpClientHandler implements Runnable {
         private final Socket clientSocket;
         private final File rootDir;
         private File currentDir;
@@ -588,6 +599,9 @@ public class FtpServerService extends Service {
             }
             
             sendResponse(226, "Transfer complete");
+
+            // 通知界面有新文件传入，触发延迟刷新
+            notifyFileReceived();
         }
 
         private void handleDele(String filename) {
@@ -600,6 +614,8 @@ public class FtpServerService extends Service {
             if (file.exists() && file.isFile()) {
                 if (file.delete()) {
                     sendResponse(250, "Requested file action okay, completed");
+                    // 通知界面文件列表已变化，触发延迟刷新
+                    notifyFileReceived();
                 } else {
                     sendResponse(550, "Requested action not taken. Delete failed");
                 }

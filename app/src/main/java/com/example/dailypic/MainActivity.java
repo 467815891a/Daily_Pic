@@ -67,7 +67,9 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
     private int currentIndex;
     private Handler handler;
     private Runnable autoSwitchRunnable;
-    private Runnable checkImagesRunnable;
+    private Runnable ftpRefreshRunnable;
+    private BroadcastReceiver ftpFileReceivedReceiver;
+    private static final long FTP_REFRESH_DELAY_MS = 5000;
     private Runnable updateTimeRunnable;
     private int autoSwitchDuration;
     private GestureDetectorCompat gestureDetector;
@@ -131,22 +133,17 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
         autoSwitchRunnable = new Runnable() {
             @Override
             public void run() {
-                // showNextImage 内部会先刷新图片列表，无需重复扫描
+                // 仅轮播下一张，列表刷新由 FTP 传输完成事件触发
                 showNextImage();
                 handler.postDelayed(this, (long) autoSwitchDuration * 1000);
             }
         };
         
-        // 检查图片目录的Runnable（当没有图片时使用）
-        checkImagesRunnable = new Runnable() {
+        // FTP 传输完成后延迟刷新图片列表的 Runnable
+        ftpRefreshRunnable = new Runnable() {
             @Override
             public void run() {
-                if (imagePaths.isEmpty()) {
-                    // 当没有图片时，检查图片目录是否有新图片
-                    checkImages();
-                    // 继续每秒检查一次
-                    handler.postDelayed(this, 1000);
-                }
+                refreshAndShowImages();
             }
         };
 
@@ -172,10 +169,7 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
         
         // 开始自动切换
         startAutoSwitch();
-        
-        // 开始检查图片目录（当没有图片时）
-        startCheckImages();
-        
+
         // 初始化光线传感器
         initLightSensor();
         
@@ -263,8 +257,8 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
         loadLocalImages();
         // 重新开始自动切换
         startAutoSwitch();
-        // 重新开始检查图片目录（当没有图片时）
-        startCheckImages();
+        // 注册 FTP 传输完成广播，改为传输后延迟刷新
+        registerFtpReceiver();
         // 开始更新时间
         updateTimeDisplay();
         
@@ -360,7 +354,8 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
     protected void onPause() {
         super.onPause();
         stopAutoSwitch();
-        stopCheckImages();
+        handler.removeCallbacks(ftpRefreshRunnable);
+        unregisterFtpReceiver();
         handler.removeCallbacks(updateTimeRunnable);
         unregisterLightSensor();
         unregisterScreenControlReceiver();
@@ -510,9 +505,8 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
             // 有图片，显示图片，隐藏提示
             showImage(currentIndex);
         } else {
-            // 无图片，显示提示，隐藏图片，并继续轮询目录
+            // 无图片，显示提示，等待 FTP 传输完成事件触发刷新
             showNoImagesTip();
-            startCheckImages();
         }
     }
 
@@ -596,6 +590,7 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
         imageView.setVisibility(View.GONE);
         noImagesTextView.setVisibility(View.VISIBLE);
         noImagesTextView.setText(getString(R.string.no_images));
+        noImagesTextView.setRotation(getImageRotation());
     }
 
     /**
@@ -605,6 +600,71 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
         imageView.setVisibility(View.GONE);
         noImagesTextView.setVisibility(View.VISIBLE);
         noImagesTextView.setText(getString(R.string.image_file_corrupted, fileName));
+        noImagesTextView.setRotation(getImageRotation());
+    }
+
+    /**
+     * 根据设置的图片显示方向返回对应的旋转角度
+     */
+    private float getImageRotation() {
+        int orientationIndex = sharedPreferences.getInt("imageOrientation", 0);
+        switch (orientationIndex) {
+            case 1:
+                return 90f;
+            case 2:
+                return 180f;
+            case 3:
+                return 270f;
+            default:
+                return 0f;
+        }
+    }
+
+    /**
+     * 刷新图片列表并展示，由 FTP 传输完成事件延迟触发
+     */
+    private void refreshAndShowImages() {
+        refreshImagePaths();
+        if (imagePaths.isEmpty()) {
+            showNoImagesTip();
+        } else {
+            if (currentIndex >= imagePaths.size()) {
+                currentIndex = 0;
+            }
+            showImage(currentIndex);
+        }
+    }
+
+    /**
+     * 注册 FTP 文件传输完成广播接收器
+     */
+    private void registerFtpReceiver() {
+        if (ftpFileReceivedReceiver == null) {
+            ftpFileReceivedReceiver = new BroadcastReceiver() {
+                @Override
+                public void onReceive(Context context, Intent intent) {
+                    // 收到传输完成事件：延迟 5 秒刷新，期间有新文件传输则重新计时
+                    handler.removeCallbacks(ftpRefreshRunnable);
+                    handler.postDelayed(ftpRefreshRunnable, FTP_REFRESH_DELAY_MS);
+                }
+            };
+            IntentFilter filter = new IntentFilter(FtpServerService.ACTION_FILE_RECEIVED);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                registerReceiver(ftpFileReceivedReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
+            } else {
+                registerReceiver(ftpFileReceivedReceiver, filter);
+            }
+        }
+    }
+
+    /**
+     * 注销 FTP 文件传输完成广播接收器
+     */
+    private void unregisterFtpReceiver() {
+        if (ftpFileReceivedReceiver != null) {
+            unregisterReceiver(ftpFileReceivedReceiver);
+            ftpFileReceivedReceiver = null;
+        }
     }
 
     private boolean isImageFile(String fileName) {
@@ -733,28 +793,19 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
     }
 
     private void showNextImage() {
-        // 切换前先刷新列表，确保新增/删除的文件及时生效
-        refreshImagePaths();
         if (imagePaths.isEmpty()) {
             showNoImagesTip();
-            startCheckImages();
             return;
         }
-        // 有图片时停止逐秒轮询，刷新已由切换流程承担
-        stopCheckImages();
         currentIndex = (currentIndex + 1) % imagePaths.size();
         showImage(currentIndex);
     }
 
     private void showPreviousImage() {
-        // 切换前先刷新列表，确保新增/删除的文件及时生效
-        refreshImagePaths();
         if (imagePaths.isEmpty()) {
             showNoImagesTip();
-            startCheckImages();
             return;
         }
-        stopCheckImages();
         currentIndex = (currentIndex - 1 + imagePaths.size()) % imagePaths.size();
         showImage(currentIndex);
     }
@@ -771,37 +822,6 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
 
     private void stopAutoSwitch() {
         handler.removeCallbacks(autoSwitchRunnable);
-    }
-    
-    private void startCheckImages() {
-        // 只有当没有图片时才开始检查，避免重复入队
-        handler.removeCallbacks(checkImagesRunnable);
-        if (imagePaths.isEmpty()) {
-            handler.postDelayed(checkImagesRunnable, 1000);
-        }
-    }
-    
-    private void stopCheckImages() {
-        handler.removeCallbacks(checkImagesRunnable);
-    }
-    
-    private void checkImages() {
-        // 保存当前图片数量
-        int oldCount = imagePaths.size();
-
-        // 重新扫描目录，刷新图片列表
-        refreshImagePaths();
-
-        if (imagePaths.isEmpty()) {
-            // 仍然没有图片，保持提示
-            showNoImagesTip();
-        } else {
-            // 目录里刚出现图片，停止轮询并立即展示
-            if (oldCount == 0) {
-                stopCheckImages();
-            }
-            showImage(currentIndex);
-        }
     }
     
     private void startFtpServerService() {
