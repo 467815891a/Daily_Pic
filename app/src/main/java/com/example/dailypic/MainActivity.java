@@ -5,6 +5,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
+import android.graphics.Matrix;
 import android.graphics.drawable.Drawable;
 import android.hardware.Sensor;
 import android.hardware.SensorEvent;
@@ -32,6 +33,8 @@ import androidx.core.view.GestureDetectorCompat;
 import androidx.multidex.MultiDex;
 
 import com.bumptech.glide.Glide;
+import com.bumptech.glide.MemoryCategory;
+import com.bumptech.glide.load.DecodeFormat;
 import com.bumptech.glide.load.DataSource;
 import com.bumptech.glide.load.engine.GlideException;
 import com.bumptech.glide.request.RequestListener;
@@ -70,6 +73,11 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
     private Runnable ftpRefreshRunnable;
     private BroadcastReceiver ftpFileReceivedReceiver;
     private static final long FTP_REFRESH_DELAY_MS = 5000;
+    private static final long SKIP_BROKEN_DELAY_MS = 1200;
+    private Runnable skipBrokenRunnable;
+    private int consecutiveFailures;
+    private float appliedImageRotation = Float.NaN;
+    private final Matrix imageMatrix = new Matrix();
     private Runnable updateTimeRunnable;
     private int autoSwitchDuration;
     private GestureDetectorCompat gestureDetector;
@@ -147,8 +155,19 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
             }
         };
 
-        // 直接加载本地图片，不再检查存储权限
-        loadLocalImages();
+        // 解码失败后自动跳过的 Runnable
+        skipBrokenRunnable = new Runnable() {
+            @Override
+            public void run() {
+                showNextImage();
+            }
+        };
+
+        // 先收紧 Glide 的内存上限再加载，避免首批图片就把堆顶满
+        configureGlideMemory();
+
+        // 首次加载交给 onResume：它必定紧跟 onCreate，在这里再加载一次会导致同一张图
+        // 被重复解码（首次异步解码尚未入缓存），白占一份全屏位图
         
         // 设置定时同步闹钟
         if (downloadFromServer) {
@@ -355,6 +374,7 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
         super.onPause();
         stopAutoSwitch();
         handler.removeCallbacks(ftpRefreshRunnable);
+        handler.removeCallbacks(skipBrokenRunnable);
         unregisterFtpReceiver();
         handler.removeCallbacks(updateTimeRunnable);
         unregisterLightSensor();
@@ -526,7 +546,8 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
             File[] files = imageDir.listFiles();
             if (files != null) {
                 for (File file : files) {
-                    if (isImageFile(file.getName())) {
+                    // 跳过非图片扩展名、空文件与传输中的临时文件
+                    if (isImageFile(file.getName()) && file.length() > 0) {
                         paths.add(file.getAbsolutePath());
                     }
                 }
@@ -573,6 +594,9 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
 
         imagePaths.clear();
         imagePaths.addAll(paths);
+
+        // 重新扫描后重置失败计数，给之前失败的文件一次重试机会（半写入的文件传完即可正常显示）
+        consecutiveFailures = 0;
     }
 
     /**
@@ -604,6 +628,18 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
     }
 
     /**
+     * 某张图片解码失败时，短暂展示提示后自动切到下一张，避免界面长期停在损坏提示上。
+     * 连续失败次数达到列表长度时不再推进，防止整个目录都损坏时无限跳图。
+     */
+    private void scheduleSkipBroken() {
+        consecutiveFailures++;
+        if (imagePaths.size() > 1 && consecutiveFailures < imagePaths.size()) {
+            handler.removeCallbacks(skipBrokenRunnable);
+            handler.postDelayed(skipBrokenRunnable, SKIP_BROKEN_DELAY_MS);
+        }
+    }
+
+    /**
      * 根据设置的图片显示方向返回对应的旋转角度
      */
     private float getImageRotation() {
@@ -618,6 +654,74 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
             default:
                 return 0f;
         }
+    }
+
+    /**
+     * 计算图片的解码目标尺寸：0/180 度时等于屏幕，90/270 度时宽高互换。
+     */
+    private int[] getImageTargetSize() {
+        int width = getResources().getDisplayMetrics().widthPixels;
+        int height = getResources().getDisplayMetrics().heightPixels;
+        float rotation = getImageRotation();
+        if (rotation == 90f || rotation == 270f) {
+            return new int[]{height, width};
+        }
+        return new int[]{width, height};
+    }
+
+    /**
+     * 根据设置的显示方向决定图片如何旋转。
+     * 0/180 度直接旋转 ImageView；90/270 度改由绘制矩阵完成（见 applyRotatedImageMatrix），
+     * 同样不需要为旋转复制整幅位图。
+     */
+    private void applyImageRotation() {
+        float rotation = getImageRotation();
+        if (rotation == appliedImageRotation) {
+            // 角度未变则不重复设置
+            return;
+        }
+        appliedImageRotation = rotation;
+        boolean sideways = rotation == 90f || rotation == 270f;
+
+        // ImageView 始终保持全屏：父布局会把子 View 的固定尺寸限制在屏幕内，
+        // 无法通过交换 ImageView 宽高来适配旋转后的画面
+        if (sideways) {
+            imageView.setScaleType(ImageView.ScaleType.MATRIX);
+            imageView.setRotation(0f);
+        } else {
+            imageView.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            imageView.setRotation(rotation);
+        }
+    }
+
+    /**
+     * 90/270 度时在绘制矩阵里旋转并等比缩放图片，使其刚好铺满屏幕且不裁切。
+     * 效果等同于先旋转位图再适配屏幕，但只改绘制矩阵，不复制位图。
+     */
+    private void applyRotatedImageMatrix(Drawable drawable) {
+        float rotation = appliedImageRotation;
+        if (rotation != 90f && rotation != 270f) {
+            return;
+        }
+        int imageWidth = drawable.getIntrinsicWidth();
+        int imageHeight = drawable.getIntrinsicHeight();
+        int viewWidth = imageView.getWidth();
+        int viewHeight = imageView.getHeight();
+        if (imageWidth <= 0 || imageHeight <= 0 || viewWidth <= 0 || viewHeight <= 0) {
+            return;
+        }
+
+        // 旋转后图片的宽高互换，按旋转后的方向计算能放进屏幕的最大缩放
+        float scale = Math.min((float) viewWidth / imageHeight, (float) viewHeight / imageWidth);
+        float scaledWidth = imageWidth * scale;
+        float scaledHeight = imageHeight * scale;
+
+        imageMatrix.reset();
+        imageMatrix.postScale(scale, scale);
+        // 绕图片中心旋转，再把图片中心移到 View 中心
+        imageMatrix.postRotate(rotation, scaledWidth / 2f, scaledHeight / 2f);
+        imageMatrix.postTranslate((viewWidth - scaledWidth) / 2f, (viewHeight - scaledHeight) / 2f);
+        imageView.setImageMatrix(imageMatrix);
     }
 
     /**
@@ -679,41 +783,14 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
 
     private void showImage(int index) {
         if (index >= 0 && index < imagePaths.size()) {
-            int orientationIndex = sharedPreferences.getInt("imageOrientation", 0);
-            final float rotation;
-            switch (orientationIndex) {
-                case 1:
-                    rotation = 90f;
-                    break;
-                case 2:
-                    rotation = 180f;
-                    break;
-                case 3:
-                    rotation = 270f;
-                    break;
-                default:
-                    rotation = 0f;
-                    break;
-            }
+            // 设置旋转方式：90/270 度用绘制矩阵，其余直接旋转 ImageView
+            applyImageRotation();
             
-            imageView.setRotation(0);
-            imageView.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            
-            com.bumptech.glide.request.RequestOptions options;
-            if (rotation != 0) {
-                options = new com.bumptech.glide.request.RequestOptions()
-                        .dontAnimate()
-                        .skipMemoryCache(false)
-                        .transform(new com.bumptech.glide.load.MultiTransformation<>(
-                                new com.bumptech.glide.load.resource.bitmap.Rotate((int) rotation),
-                                new com.bumptech.glide.load.resource.bitmap.FitCenter()
-                        ));
-            } else {
-                options = new com.bumptech.glide.request.RequestOptions()
-                        .dontAnimate()
-                        .skipMemoryCache(false)
-                        .fitCenter();
-            }
+            com.bumptech.glide.request.RequestOptions options = new com.bumptech.glide.request.RequestOptions()
+                    .dontAnimate()
+                    .skipMemoryCache(false)
+                    .format(DecodeFormat.PREFER_RGB_565)
+                    .fitCenter();
             
             // 加载图片前先清除之前的加载，避免快速切换时的问题
             Glide.with(getApplicationContext()).clear(imageView);
@@ -722,16 +799,20 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
             showImageView();
 
             final File imageFile = new File(imagePaths.get(index));
+            // 显式指定解码尺寸：90/270 度时取转向后的屏幕宽高，保证竖版照片有足够的分辨率
+            int[] targetSize = getImageTargetSize();
 
             Glide.with(getApplicationContext())
                 .load(imageFile)
                 .apply(options)
+                .override(targetSize[0], targetSize[1])
                 .listener(new RequestListener<Drawable>() {
                     @Override
                     public boolean onLoadFailed(@Nullable GlideException e, Object model,
                                                 Target<Drawable> target, boolean isFirstResource) {
                         Log.e(TAG, "Failed to load image: " + imageFile.getName(), e);
                         showCorruptedTip(imageFile.getName());
+                        scheduleSkipBroken();
                         // 返回 false，交给 Glide 继续处理错误占位图
                         return false;
                     }
@@ -740,7 +821,10 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
                     public boolean onResourceReady(Drawable resource, Object model,
                                                    Target<Drawable> target, DataSource dataSource,
                                                    boolean isFirstResource) {
+                        consecutiveFailures = 0;
                         showImageView();
+                        // 矩阵取决于这张图的实际尺寸，需在加载完成后计算
+                        applyRotatedImageMatrix(resource);
                         return false;
                     }
                 })
@@ -753,43 +837,38 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
         }
     }
     
+    /**
+     * 压缩 Glide 的内存占用上限。
+     * Glide 默认按可用堆的 1/4 计算内存缓存与位图池，开了 largeHeap 之后会算出几十 MB，
+     * 在这类双核低内存盒子上会长期滞留多张全屏位图，反而更容易把堆顶满。
+     * LOW 档将整套缓存上限整体减半；Glide 4.15 已不提供运行时的 setMemoryCache，
+     * 需要精确字节数请改用 @GlideModule 的 AppGlideModule + GlideBuilder.setMemoryCache。
+     */
+    private void configureGlideMemory() {
+        try {
+            Glide.get(getApplicationContext()).setMemoryCategory(MemoryCategory.LOW);
+            Log.d(TAG, "Glide memory category set to LOW");
+        } catch (Exception e) {
+            Log.e(TAG, "Failed to set Glide memory category", e);
+        }
+    }
+
     private void preloadNextImage(int currentIndex) {
         if (imagePaths.size() <= 1) return;
         
         int nextIndex = (currentIndex + 1) % imagePaths.size();
-        int orientationIndex = sharedPreferences.getInt("imageOrientation", 0);
-        float rotation;
-        switch (orientationIndex) {
-            case 1:
-                rotation = 90f;
-                break;
-            case 2:
-                rotation = 180f;
-                break;
-            case 3:
-                rotation = 270f;
-                break;
-            default:
-                rotation = 0f;
-                break;
-        }
+
+        // 预加载必须与实际展示使用相同的解码尺寸，否则缓存键不同、预加载等于白做
+        int[] targetSize = getImageTargetSize();
         
-        com.bumptech.glide.request.RequestOptions preloadOptions;
-        if (rotation != 0) {
-            preloadOptions = new com.bumptech.glide.request.RequestOptions()
-                    .transform(new com.bumptech.glide.load.MultiTransformation<>(
-                            new com.bumptech.glide.load.resource.bitmap.Rotate((int) rotation),
-                            new com.bumptech.glide.load.resource.bitmap.FitCenter()
-                    ));
-        } else {
-            preloadOptions = new com.bumptech.glide.request.RequestOptions()
-                    .fitCenter();
-        }
+        com.bumptech.glide.request.RequestOptions preloadOptions = new com.bumptech.glide.request.RequestOptions()
+                .format(DecodeFormat.PREFER_RGB_565)
+                .fitCenter();
         
         Glide.with(getApplicationContext())
             .load(new File(imagePaths.get(nextIndex)))
             .apply(preloadOptions)
-            .preload();
+            .preload(targetSize[0], targetSize[1]);
     }
 
     private void showNextImage() {

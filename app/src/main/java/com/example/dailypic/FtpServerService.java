@@ -32,6 +32,8 @@ public class FtpServerService extends Service {
     private static final String TAG = "FtpServerService";
     private static final int FTP_PORT = 2121;
     public static final String ACTION_FILE_RECEIVED = "com.example.dailypic.ACTION_FILE_RECEIVED";
+    /** STOR 传输过程中的临时文件后缀，不在图片扩展名白名单内，界面扫描时天然被排除 */
+    public static final String PART_SUFFIX = ".part";
     private ServerSocket serverSocket;
     private ExecutorService executorService;
     private boolean isRunning;
@@ -119,6 +121,16 @@ public class FtpServerService extends Service {
                 Log.d(TAG, "图片目录已存在");
             }
 
+            // 清理上次异常中断残留的 .part 临时文件
+            File[] leftovers = imageDir.listFiles();
+            if (leftovers != null) {
+                for (File leftover : leftovers) {
+                    if (leftover.getName().endsWith(PART_SUFFIX)) {
+                        deleteQuietly(leftover);
+                    }
+                }
+            }
+
             // 创建服务器套接字，绑定到所有网络接口
             Log.d(TAG, "正在创建服务器套接字，端口: " + FTP_PORT);
             serverSocket = new ServerSocket(FTP_PORT);
@@ -174,6 +186,15 @@ public class FtpServerService extends Service {
             Log.d(TAG, "线程池已关闭");
         }
         Log.d(TAG, "=== FTP 服务器停止完成 ===");
+    }
+
+    /**
+     * 删除传输失败的残留临时文件
+     */
+    private static void deleteQuietly(File file) {
+        if (file != null && file.exists() && !file.delete()) {
+            Log.w(TAG, "残留临时文件删除失败: " + file.getName());
+        }
     }
 
     /**
@@ -553,6 +574,8 @@ public class FtpServerService extends Service {
                 return;
             }
 
+            // 先以 .part 临时名落盘，传完再原子改名，避免界面扫描到半写入的文件
+            File tempFile = new File(currentDir, filename + PART_SUFFIX);
             File file = new File(currentDir, filename);
             sendResponse(150, "File status okay; about to open data connection");
             
@@ -562,7 +585,7 @@ public class FtpServerService extends Service {
                     Socket dataSocket = dataServerSocket.accept();
                     Log.d(TAG, "数据连接已建立: " + dataSocket.getInetAddress());
                     
-                    try (FileOutputStream fos = new FileOutputStream(file);
+                    try (FileOutputStream fos = new FileOutputStream(tempFile);
                          InputStream dataInputStream = dataSocket.getInputStream()) {
                         byte[] buffer = new byte[1024];
                         int bytesRead;
@@ -576,15 +599,16 @@ public class FtpServerService extends Service {
                     dataServerSocket.close();
                     dataServerSocket = null;
                     
-                    Log.d(TAG, "文件已接收: " + filename);
+                    Log.d(TAG, "数据接收完成: " + tempFile.getName() + ", 大小: " + tempFile.length());
                 } catch (IOException e) {
                     Log.e(TAG, "数据连接失败", e);
+                    deleteQuietly(tempFile);
                     sendResponse(426, "Connection closed; transfer aborted");
                     return;
                 }
             } else {
                 // 如果没有数据连接，使用控制连接作为备选方案
-                try (FileOutputStream fos = new FileOutputStream(file)) {
+                try (FileOutputStream fos = new FileOutputStream(tempFile)) {
                     byte[] buffer = new byte[1024];
                     int bytesRead;
                     while ((bytesRead = clientSocket.getInputStream().read(buffer)) != -1) {
@@ -593,11 +617,21 @@ public class FtpServerService extends Service {
                     fos.flush();
                 } catch (IOException e) {
                     Log.e(TAG, "接收文件失败", e);
+                    deleteQuietly(tempFile);
                     sendResponse(426, "Connection closed; transfer aborted");
                     return;
                 }
             }
             
+            // 传输完成后原子改名为正式文件名，界面只会扫描到完整文件
+            if (!tempFile.renameTo(file)) {
+                Log.e(TAG, "临时文件改名失败: " + tempFile.getName());
+                deleteQuietly(tempFile);
+                sendResponse(450, "Requested file action not taken. Rename failed");
+                return;
+            }
+            Log.d(TAG, "文件已接收: " + filename + ", 大小: " + file.length());
+
             sendResponse(226, "Transfer complete");
 
             // 通知界面有新文件传入，触发延迟刷新
